@@ -37,8 +37,16 @@ jobs:
           name: Dimensionnement-PV-apk
           path: Dimensionnement-PV.apk
 
-      - name: Créer une release (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publier l'APK dans une release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0' }}
+          name: Dimensionnement PV ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0' }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            Application Android hors ligne de dimensionnement d'une installation photovoltaïque autonome.
+            Téléchargez **Dimensionnement-PV.apk** ci-dessous, puis installez-le sur le téléphone
+            (autoriser l'installation d'applications inconnues).
           files: Dimensionnement-PV.apk

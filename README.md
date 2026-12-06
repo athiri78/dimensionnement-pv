@@ -23,7 +23,7 @@ Les données saisies sont enregistrées sur le téléphone. Le bouton « Revenir
 La compilation est automatique avec **GitHub Actions** (`.github/workflows/build-apk.yml`) :
 
 1. À chaque `push` sur `main` : onglet **Actions** → dernière exécution → artefact **Dimensionnement-PV-apk** (fichier zip qui contient l'APK).
-2. Pour une version publique : créer un tag, par exemple `git tag v1.0 && git push origin v1.0`. L'APK est alors joint à une **Release**.
+2. Chaque `push` sur `main` met aussi à jour la **Release v1.0** (onglet Releases), avec l'APK à télécharger directement. Un tag `vX.Y` crée une nouvelle release.
 
 Sur le téléphone, autoriser « Installer des applications inconnues », puis ouvrir `Dimensionnement-PV.apk`.
 
