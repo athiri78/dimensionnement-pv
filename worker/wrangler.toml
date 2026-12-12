@@ -1,0 +1,19 @@
+name = "recherche-composants-pv"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+MODEL = "claude-sonnet-5-5"
+# Origines web autorisées (votre site GitHub Pages). L'APK Android est toujours accepté.
+ALLOWED_ORIGINS = "https://athiri78.github.io"
+CACHE_HEURES = "24"
+MAX_RECHERCHES = "5"
+
+# 5 recherches par minute et par adresse IP, pour protéger votre crédit API.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2701"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
