@@ -1,0 +1,35 @@
+name: Déployer le service de recherche (Cloudflare)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'worker/**', '.github/workflows/worker.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PRET: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets manquants
+        if: env.PRET != 'true'
+        run: |
+          echo "::warning::Ajoutez les secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID et ANTHROPIC_API_KEY (Settings → Secrets and variables → Actions), puis relancez ce workflow."
+
+      - name: Déployer
+        if: env.PRET == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          secrets: |
+            ANTHROPIC_API_KEY
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

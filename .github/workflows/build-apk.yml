@@ -25,6 +25,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Renseigner l'adresse du service de recherche
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        if: ${{ vars.WORKER_URL != '' }}
+        run: |
+          U=$(jq -Rn --arg u "${WORKER_URL%/}" '$u')
+          printf 'window.PV_CONFIG = { workerUrl: %s, tauxEurMad: 10.9 };\n' "$U" > app/src/main/assets/config.js
+
       - name: Compiler l'APK
         run: gradle assembleDebug --no-daemon
 
@@ -46,7 +54,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           body: |
-            Application Android hors ligne de dimensionnement d'une installation photovoltaïque autonome.
+            Application Android de dimensionnement d'une installation photovoltaïque autonome :
+            calcul hors ligne, recherche des composants et de leurs prix en ligne.
+            Version web installable (iPhone et Android) : https://athiri78.github.io/dimensionnement-pv/
             Téléchargez **Dimensionnement-PV.apk** ci-dessous, puis installez-le sur le téléphone
             (autoriser l'installation d'applications inconnues).
           files: Dimensionnement-PV.apk

@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dimensionnement PV autonome</title>
+<meta name="description" content="Dimensionnement d'une installation photovoltaïque autonome, avec recherche des composants et de leurs prix sur internet.">
+<meta name="theme-color" content="#1B2A41">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dim. PV">
 <style>
 :root{--navy:#1B2A41;--navy2:#3D4F66;--amber:#F2A900;--amberL:#FFF4D6;--bg:#F1F4F8;--ok:#2E7D4F;--okL:#E3F3E9;--ko:#C0392B;--koL:#FBE5E2;--line:#D5DCE5}
 *{box-sizing:border-box}
@@ -58,12 +66,40 @@ input:focus,select:focus{outline:2px solid var(--amber);border-color:var(--amber
 .cab .m{font-size:12.5px;color:var(--navy2);margin-top:8px;line-height:1.5}
 .note{font-size:12px;color:#6B7A8F;line-height:1.45}
 section{display:none}section.on{display:block}
+header{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.web{border:2px solid var(--amber)}
+.web .row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.web .row input{flex:1}
+.web .cons{font-size:12.5px;color:var(--navy2);line-height:1.5;margin:4px 0 8px}
+.web .cur{background:var(--amberL);border-radius:10px;padding:10px;font-size:13.5px;margin-bottom:8px}
+.web .cur b{display:block}
+.prod{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
+.prod .h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.prod .h b{font-size:14px}
+.prod .px{font-size:18px;font-weight:700;color:var(--navy);white-space:nowrap}
+.prod .sp{font-size:12.5px;color:#6B7A8F;margin:6px 0;line-height:1.5}
+.prod .ft{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.prod .ft a{font-size:13px;color:#0B3D91;word-break:break-all}
+.prod .use{width:auto;padding:9px 14px;background:var(--amber);color:var(--navy)}
+.prod.on{border:2px solid var(--ok);background:var(--okL)}
+.wait{display:flex;gap:10px;align-items:center;font-size:13.5px;color:var(--navy2);padding:10px 0}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--amber);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.err{background:var(--koL);color:var(--ko);border-radius:10px;padding:10px;font-size:13.5px;margin-top:8px}
+.dv{width:100%;border-collapse:collapse;font-size:13.5px}
+.dv td{padding:8px 4px;border-bottom:1px solid #EEF1F5;vertical-align:top}
+.dv td:last-child{text-align:right;white-space:nowrap;font-weight:600}
+.dv small{display:block;color:#6B7A8F;font-size:11.5px}
+.dv .tot td{font-size:17px;border-top:2px solid var(--navy);border-bottom:0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 <header>
   <h1>Dimensionnement PV autonome</h1>
-  <p>Calcul hors ligne · données enregistrées sur le téléphone</p>
+  <p>Calcul hors ligne · composants et prix cherchés en ligne</p>
   <nav id="tabs"></nav>
 </header>
 <main id="main"></main>
@@ -74,10 +110,27 @@ var KEY = "pv-autonome-v1";
 var D;
 try { D = JSON.parse(localStorage.getItem(KEY)) || PV.defaults(); } catch (e) { D = PV.defaults(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+var CFG = window.PV_CONFIG || {};
+var TAUX = PV.num(CFG.tauxEurMad) || 10.9;
+var PAYS = [["MA","Maroc","MAD"],["FR","France","EUR"],["BE","Belgique","EUR"],["ES","Espagne","EUR"],["IT","Italie","EUR"],["DE","Allemagne","EUR"],["PT","Portugal","EUR"],["LU","Luxembourg","EUR"]];
+function tzMaroc() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === "Africa/Casablanca"; } catch (e) { return false; } }
+function migrate() {
+  D.choix = D.choix || {};
+  D.prec = D.prec || {};
+  if (!D.pays) D.pays = tzMaroc() || /-MA$/i.test(navigator.language || "") ? "MA" : "FR";
+  if (D.acc === undefined) D.acc = 15;
+  if (D.service === undefined) D.service = "";
+}
+migrate();
+var WEB = {};
+try { WEB = JSON.parse(localStorage.getItem("pv-web-v1")) || {}; } catch (e) { WEB = {}; }
+Object.keys(WEB).forEach(function (k) { if (!WEB[k] || typeof WEB[k] !== "object") delete WEB[k]; else if (WEB[k].etat !== "ok") WEB[k] = { etat: "ok", data: WEB[k].data }; });
+function saveWeb() { try { localStorage.setItem("pv-web-v1", JSON.stringify(WEB)); } catch (e) {} }
+var LAST = null;
 
 var fr = function (v, d) { if (v === null || v === undefined || !isFinite(v)) return "–"; return Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d === undefined ? 1 : d, minimumFractionDigits: 0 }); };
 
-var TABS = [["syn","Synthèse"],["cons","Consommation"],["pan","Panneaux"],["bat","Batteries"],["reg","Régulateur"],["ond","Onduleur"],["cab","Câbles"],["chk","Contrôles"]];
+var TABS = [["syn","Synthèse"],["cons","Consommation"],["pan","Panneaux"],["bat","Batteries"],["reg","Régulateur"],["ond","Onduleur"],["cab","Câbles"],["chk","Contrôles"],["dev","Devis"]];
 
 var F = {
   pan: [["A. Panneau (fiche constructeur)"],
@@ -138,12 +191,13 @@ function build() {
 function renderInputs() {
   document.getElementById("s-cons").innerHTML = '<div class="card"><h2>Appareils</h2><div id="apps"></div><button class="btn sec" data-act="add">+ Ajouter un appareil</button></div><div id="r-cons"></div>';
   renderApps();
-  ["pan","bat","reg","ond"].forEach(function (g) { document.getElementById("s-" + g).innerHTML = form(g) + '<div id="r-' + g + '"></div>'; });
+  ["pan","bat","reg","ond"].forEach(function (g) { document.getElementById("s-" + g).innerHTML = '<div id="w-' + g + '"></div>' + form(g) + '<div id="r-' + g + '"></div>'; renderWeb(g); });
+  document.getElementById("s-dev").innerHTML = '<div id="r-dev"></div>';
   document.getElementById("s-cab").innerHTML = form("cab") + '<div id="r-cab"></div>';
   document.getElementById("s-syn").innerHTML =
     '<div class="card"><h2>Dossier client</h2>' +
     ['nom','site','date'].map(function (k, i) { return '<div class="f"><label>' + ['Client','Site','Date'][i] + '</label><input style="grid-column:span 2" data-g="client" data-k="' + k + '" value="' + esc(D.client[k]) + '"></div>'; }).join("") +
-    '</div><div id="r-syn"></div><div class="card"><button class="btn sec" data-act="reset">Revenir à l\'exemple du classeur</button><p class="note" style="margin:10px 0 0">Les cellules jaunes sont les données à saisir. Tous les résultats se recalculent automatiquement, comme dans le fichier Excel.</p></div>';
+    '</div>' + settingsHTML() + '<div id="r-syn"></div><div class="card"><button class="btn sec" data-act="reset">Revenir à l\'exemple du classeur</button><p class="note" style="margin:10px 0 0">Les cellules jaunes sont les données à saisir. Tous les résultats se recalculent automatiquement, comme dans le fichier Excel.</p></div>';
   document.getElementById("s-chk").innerHTML = '<div id="r-chk"></div>';
 }
 
@@ -158,7 +212,15 @@ function renderApps() {
 }
 
 function onInput(e) {
-  var t = e.target, k = t.dataset.k; if (!k) return;
+  var t = e.target;
+  if (t.dataset.prec) { D.prec[t.dataset.prec] = t.value; save(); return; }
+  if (t.dataset.set) {
+    if (t.dataset.set === "pays") { D.pays = t.value; save(); ["pan","bat","reg","ond"].forEach(renderWeb); update(); }
+    if (t.dataset.set === "service") { D.service = t.value.trim(); save(); }
+    if (t.dataset.set === "acc" && e.type === "change") { D.acc = t.value; save(); update(); }
+    return;
+  }
+  var k = t.dataset.k; if (!k) return;
   if (t.dataset.a !== undefined) D.appareils[+t.dataset.a][k] = t.value;
   else if (t.dataset.g) D[t.dataset.g][k] = t.value;
   else if (t.dataset.c !== undefined) D.cab[k][+t.dataset.c] = t.value;
@@ -167,15 +229,26 @@ function onInput(e) {
 function onClick(e) {
   var b = e.target.closest("[data-act]"); if (!b) return;
   var a = b.dataset.act;
+  if (a === "web") { chercher(b.dataset.g); return; }
+  if (a === "use") { utiliser(b.dataset.g, +b.dataset.i); return; }
+  if (a === "drop") { delete D.choix[b.dataset.g]; save(); renderWeb(b.dataset.g); update(); return; }
+  if (a === "copy") { copier(); return; }
+  if (a === "share") { partager(); return; }
+  if (a === "install") { installer(); return; }
+  if (a === "test") { tester(); return; }
+  if (a === "goto") { var tb = document.querySelector('nav button[data-t="' + b.dataset.t + '"]'); if (tb) tb.click(); return; }
   if (a === "add") D.appareils.push({ nom: "Nouvel appareil", n: 1, p: 0, t: 0, type: "AC", sim: "Oui", kd: 1 });
   if (a === "del") D.appareils.splice(+b.dataset.i, 1);
-  if (a === "reset") { if (!confirm("Remplacer toutes les données par l'exemple du classeur ?")) return; D = PV.defaults(); renderInputs(); }
+  if (a === "reset") { if (!confirm("Remplacer toutes les données par l'exemple du classeur ?")) return; var keep = { pays: D.pays, service: D.service }; D = PV.defaults(); migrate(); D.pays = keep.pays; D.service = keep.service; renderInputs(); }
   if (a === "add" || a === "del") renderApps();
   save(); update();
 }
 
 function update() {
   var r = PV.compute(D), n = PV.num;
+  LAST = r;
+  ["pan","bat","reg","ond"].forEach(function (g) { var el = document.getElementById("c-" + g); if (el) el.textContent = consTexte(g); });
+  renderDevis(r);
   r.appareils.forEach(function (e, i) { var el = document.getElementById("e-" + i); if (el) el.textContent = "Énergie consommée : " + fr(e, 0) + " Wh/j"; });
 
   document.getElementById("r-cons").innerHTML = res([
@@ -242,6 +315,185 @@ function update() {
     res([["Configuration (série × parallèle)", fr(r.Nbs, 0) + " × " + fr(r.Nbp, 0) + " batteries"], ["Capacité installée", fr(r.Cinst, 0) + " Ah"], ["Énergie nominale installée", fr(r.Einst, 2) + " kWh"], ["Autonomie réelle", fr(r.Aut, 2) + " jours"]], "Stockage") +
     res([["Nombre minimal de régulateurs", fr(r.NregMin, 0)], ["Plage de panneaux en série admissible", r.NsPlage + " modules"], ["Puissance apparente requise (onduleur)", fr(r.Sreq, 0) + " VA"], ["Puissance apparente de crête requise", fr(r.SpeakReq, 0) + " VA"]], "Régulateur et onduleur") +
     res(r.cables.map(function (c) { return [esc(c.nom.replace(/ \(.*\)/, "")) + " (" + c.type + ")", c.section === null ? "hors table" : fr(c.section, 1) + " mm²"]; }), "Sections de câbles retenues");
+}
+
+/* ================= Recherche des composants en ligne ================= */
+var CAT = {
+  pan: { nom: "panneaux", tab: "Panneaux",
+    champs: [["pc","Wc",0],["voc","V Voc",1],["vmpp","V Vmpp",1],["isc","A Isc",2],["impp","A Impp",2],["bvoc","%/°C β",2],["gp","%/°C γ",2],["noct","°C NOCT",0]] },
+  bat: { nom: "batteries", tab: "Batteries",
+    champs: [["tech","",null],["vb","V",1],["cb","Ah",0],["idis","A décharge",0],["ich","A charge",0],["dod","DoD",2]] },
+  reg: { nom: "régulateurs", tab: "Régulateur",
+    champs: [["tech","",null],["iout","A",0],["vpvmax","V PV max",0],["vmin","V MPPT min",0],["vmax","V MPPT max",0],["ppvmax","W PV max",0],["iscmax","A Isc max",0]] },
+  ond: { nom: "onduleurs", tab: "Onduleur",
+    champs: [["type","",null],["s","VA",0],["p","W",0],["speak","VA crête",0],["vinmin","V DC min",0],["vinmax","V DC max",0],["vout","V AC",0]] }
+};
+function lastR() { return LAST || PV.compute(D); }
+function devise() { var p = PAYS.filter(function (x) { return x[0] === D.pays; })[0]; return p ? p[2] : "EUR"; }
+function money(v, dev) {
+  dev = dev || devise();
+  if (v === null || v === undefined || !isFinite(v)) return "–";
+  return Math.round(v).toLocaleString("fr-FR") + (dev === "MAD" ? " DH" : " €");
+}
+function convertir(v, de) { var a = devise(); if (de === a) return v; if (de === "EUR" && a === "MAD") return v * TAUX; if (de === "MAD" && a === "EUR") return v / TAUX; return v; }
+function serviceUrl() { return (D.service || CFG.workerUrl || "").replace(/\/+$/, ""); }
+
+function contraintes(g) {
+  var r = lastR(), n = PV.num, vs = n(D.bat.vsys);
+  if (g === "pan") return { puissance_crete_totale_requise_Wc: Math.round(r.PcReq), tension_systeme_V: vs, temperature_min_C: n(D.pan.tmin), temperature_max_C: n(D.pan.tmax) };
+  if (g === "bat") return { tension_systeme_V: vs, technologie_souhaitee: D.bat.tech, capacite_totale_requise_Ah: Math.round(r.Creq), energie_a_stocker_Wh: Math.round(r.Estock) };
+  if (g === "reg") return { tension_systeme_V: vs, technologie: D.reg.tech, puissance_pv_installee_Wc: Math.round(r.Ppv), courant_charge_min_A: Math.round(r.Ie), voc_champ_max_V: Math.round(r.VocMax), isc_champ_A: Math.round(r.IscChamp * 10) / 10 };
+  return { tension_systeme_V: vs, puissance_apparente_min_VA: Math.round(r.Sreq), puissance_crete_min_VA: Math.round(r.SpeakReq), tension_sortie_V: n(D.ond.vout), usage: "site isolé, onde sinusoïdale pure" };
+}
+function consTexte(g) {
+  var c = contraintes(g), lab = {
+    puissance_crete_totale_requise_Wc: "champ requis %s Wc", tension_systeme_V: "système %s V", temperature_min_C: "T min %s °C", temperature_max_C: "T max %s °C",
+    technologie_souhaitee: "%s", technologie: "%s", capacite_totale_requise_Ah: "%s Ah requis", energie_a_stocker_Wh: "%s Wh à stocker",
+    puissance_pv_installee_Wc: "champ %s Wc", courant_charge_min_A: "≥ %s A de charge", voc_champ_max_V: "Voc champ %s V", isc_champ_A: "Isc champ %s A",
+    puissance_apparente_min_VA: "≥ %s VA", puissance_crete_min_VA: "crête ≥ %s VA", tension_sortie_V: "sortie %s V", usage: "%s" };
+  return "Critères envoyés : " + Object.keys(c).map(function (k) { var v = c[k]; return (lab[k] || "%s").replace("%s", typeof v === "number" ? fr(v, 1) : v); }).join(" · ");
+}
+function specs(g, car) {
+  return CAT[g].champs.filter(function (f) { return car && car[f[0]] !== null && car[f[0]] !== undefined; })
+    .map(function (f) { var v = car[f[0]]; return f[2] === null ? esc(v) : fr(v, f[2]) + " " + f[1]; }).join(" · ") || "Caractéristiques non publiées";
+}
+function lien(u) { return /^https:\/\//i.test(u || "") ? u : ""; }
+function hote(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+
+function renderWeb(g) {
+  var el = document.getElementById("w-" + g); if (!el) return;
+  var W = WEB[g] || {}, ch = D.choix[g], svc = serviceUrl();
+  var h = '<div class="card web"><h2>Chercher des ' + CAT[g].nom + ' sur internet</h2>' +
+    '<div class="cons" id="c-' + g + '">' + esc(consTexte(g)) + '</div>';
+  if (ch) h += '<div class="cur"><b>Retenu : ' + esc((ch.marque ? ch.marque + " " : "") + ch.modele) + '</b>' + money(convertir(ch.prix, ch.devise)) + " l'unité · " + esc(ch.vendeur || hote(ch.url)) +
+    (lien(ch.url) ? ' · <a href="' + esc(ch.url) + '" target="_blank" rel="noopener">voir la page</a>' : '') +
+    ' <button class="del" style="margin-left:6px" data-act="drop" data-g="' + g + '">Retirer</button></div>';
+  h += '<div class="row"><input data-prec="' + g + '" value="' + esc(D.prec[g] || "") + '" placeholder="Précision facultative : marque, gamme, ville…" aria-label="Précision de recherche">' +
+    '<button class="btn" style="width:auto" data-act="web" data-g="' + g + '"' + (W.etat === "cours" ? " disabled" : "") + '>Chercher</button></div>';
+  if (!svc) h += '<div class="err">Le service de recherche n\'est pas encore configuré : renseignez son adresse dans Synthèse → Recherche en ligne.</div>';
+  if (W.etat === "cours") h += '<div class="wait"><span class="spin"></span>Recherche des produits et des prix en ' + esc(paysNom()) + '… (30 à 90 s)</div>';
+  if (W.etat === "erreur") h += '<div class="err">' + esc(W.msg) + '</div>';
+  if (W.data && W.data.produits) {
+    var d = W.data;
+    if (!d.produits.length) h += '<div class="err">Aucun produit avec prix affiché n\'a été trouvé. Essayez avec une précision différente.</div>';
+    h += d.produits.map(function (p, i) {
+      var on = ch && ch.url === p.url;
+      return '<div class="prod' + (on ? " on" : "") + '"><div class="h"><b>' + esc((p.marque ? p.marque + " " : "") + p.modele) + '</b><span class="px">' + money(p.prix, p.devise) + '</span></div>' +
+        '<div class="sp">' + (p.type ? esc(p.type) + " · " : "") + specs(g, p.caracteristiques) + '</div>' +
+        '<div class="ft"><span style="font-size:12.5px;color:#6B7A8F">' + esc(p.vendeur || hote(p.url)) + (p.disponibilite ? " · " + esc(p.disponibilite) : "") +
+        (lien(p.url) ? ' · <a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(hote(p.url)) + '</a>' : '') + '</span>' +
+        '<button class="btn use" data-act="use" data-g="' + g + '" data-i="' + i + '">' + (on ? "Retenu ✓" : "Utiliser") + '</button></div></div>';
+    }).join("");
+    h += '<p class="note" style="margin-top:10px">Résultats du ' + new Date(d.date).toLocaleDateString("fr-FR") + (d.cache ? " (recherche récente réutilisée)" : "") + ', ' + esc(d.pays === "MA" ? "prix au Maroc en dirhams" : "prix en euros") +
+      '. « Utiliser » recopie les caractéristiques dans les données ci-dessous ; les contrôles se mettent à jour. Vérifiez toujours le prix et la fiche sur le site du vendeur.' + (d.remarque ? "<br>" + esc(d.remarque) : "") + '</p>';
+  }
+  el.innerHTML = h + '</div>';
+}
+function paysNom() { var p = PAYS.filter(function (x) { return x[0] === D.pays; })[0]; return p ? p[1] : D.pays; }
+
+function chercher(g) {
+  var svc = serviceUrl();
+  if (!svc) { WEB[g] = { etat: "erreur", msg: "Renseignez d'abord l'adresse du service dans Synthèse → Recherche en ligne." }; renderWeb(g); return; }
+  if (navigator.onLine === false) { WEB[g] = { etat: "erreur", msg: "Pas de connexion internet. Le calcul reste disponible hors ligne." }; renderWeb(g); return; }
+  var prev = WEB[g] && WEB[g].data;
+  WEB[g] = { etat: "cours", data: prev }; renderWeb(g);
+  var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  var to = setTimeout(function () { if (ctl) ctl.abort(); }, 150000);
+  fetch(svc + "/recherche", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl ? ctl.signal : undefined,
+    body: JSON.stringify({ categorie: g, pays: D.pays, contraintes: contraintes(g), precision: D.prec[g] || "" })
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erreur || ("Erreur " + r.status)); return j; });
+  }).then(function (j) {
+    WEB[g] = { etat: "ok", data: j }; saveWeb();
+  }).catch(function (e) {
+    WEB[g] = { etat: "erreur", data: prev, msg: e.name === "AbortError" ? "La recherche a pris trop de temps. Réessayez." : (e.message === "Failed to fetch" ? "Service injoignable : vérifiez la connexion et l'adresse du service." : e.message) };
+  }).then(function () { clearTimeout(to); renderWeb(g); });
+}
+
+function utiliser(g, i) {
+  var p = WEB[g] && WEB[g].data && WEB[g].data.produits[i]; if (!p) return;
+  var car = p.caracteristiques || {}, n = PV.num;
+  Object.keys(car).forEach(function (k) {
+    var v = car[k]; if (v === null || v === undefined) return;
+    if (k === "type") return;                                   // information seulement
+    if (k === "dod" && (v <= 0 || v > 1)) return;
+    if (D[g] && k in D[g]) D[g][k] = v;
+  });
+  if (g === "ond" && car.p == null && car.s != null) D.ond.p = Math.round(car.s * 0.8);
+  D.choix[g] = { marque: p.marque, modele: p.modele, prix: p.prix, devise: p.devise, vendeur: p.vendeur, url: p.url, date: p.date_releve };
+  var r = PV.compute(D);
+  if (g === "pan") { var ns = Math.max(1, n(D.pan.ns)); D.pan.np = Math.max(1, Math.ceil(r.Nmin / ns)); }
+  if (g === "reg") { D.reg.nreg = Math.max(1, PV.compute(D).NregMin); }
+  save();
+  var sec = document.getElementById("s-" + g);
+  sec.innerHTML = '<div id="w-' + g + '"></div>' + form(g) + '<div id="r-' + g + '"></div>';
+  renderWeb(g); update();
+}
+
+function lignesDevis(r) {
+  var n = PV.num;
+  return [
+    ["pan", "Panneaux", r.Ntot, n(D.pan.ns) + " série × " + n(D.pan.np) + " parallèle"],
+    ["reg", "Régulateur(s)", n(D.reg.nreg), ""],
+    ["ond", "Onduleur", 1, ""],
+    ["bat", "Batteries", r.Nb, r.Nbs + " série × " + r.Nbp + " parallèle"]
+  ].map(function (l) { var c = D.choix[l[0]]; var pu = c ? convertir(c.prix, c.devise) : null; return { g: l[0], poste: l[1], q: l[2], info: l[3], c: c, pu: pu, mt: pu === null ? null : pu * l[2] }; });
+}
+function renderDevis(r) {
+  var el = document.getElementById("r-dev"); if (!el) return;
+  var L = lignesDevis(r), sub = 0, manque = 0;
+  L.forEach(function (l) { if (l.mt === null) manque++; else sub += l.mt; });
+  var acc = sub * PV.num(D.acc) / 100, tot = sub + acc;
+  el.innerHTML = '<div class="card"><h2>Devis estimatif</h2><p class="note" style="margin:0 0 8px">' + esc(D.client.nom) + ' · ' + esc(D.client.site) + ' · prix ' + (devise() === "MAD" ? "au Maroc en dirhams" : "en euros") + '</p><table class="dv">' +
+    L.map(function (l) {
+      return '<tr><td>' + l.poste + ' × ' + fr(l.q, 0) + (l.c ? '<small>' + esc((l.c.marque ? l.c.marque + " " : "") + l.c.modele) + ' · ' + money(l.pu) + " l'unité · " + esc(l.c.vendeur || hote(l.c.url)) + '</small>' :
+        '<small>Aucun modèle retenu · <button class="del" style="background:var(--amberL);color:var(--navy)" data-act="goto" data-t="' + l.g + '">Chercher</button></small>') + (l.info ? '<small>' + l.info + '</small>' : '') + '</td><td>' + (l.mt === null ? "–" : money(l.mt)) + '</td></tr>';
+    }).join("") +
+    '<tr><td>Accessoires (câbles, protections, structure) <input data-set="acc" inputmode="decimal" value="' + esc(String(D.acc)) + '" style="width:56px;display:inline-block;padding:4px 6px"> %<small>Sections de câbles : voir l\'onglet Câbles</small></td><td>' + money(acc) + '</td></tr>' +
+    '<tr class="tot"><td>Total estimé' + (manque ? '<small>' + manque + ' poste(s) sans prix</small>' : '') + '</td><td>' + money(tot) + '</td></tr></table>' +
+    '<div class="btns"><button class="btn" data-act="share">Partager</button><button class="btn sec" data-act="copy">Copier</button></div>' +
+    '<p class="note" id="dv-msg" style="margin:8px 0 0"></p>' +
+    '<p class="note" style="margin:8px 0 0">Estimation hors pose, à partir des prix relevés en ligne. ' + (manque ? "" : "") + 'Taux de conversion utilisé si besoin : 1 € = ' + fr(TAUX, 2) + ' DH.</p></div>' +
+    '<div class="card"><h2>Contrôles</h2><p class="note" style="margin:0">' + (r.nbAlertes ? r.nbAlertes + " alerte(s) : le matériel retenu n'est pas entièrement compatible. Voir l'onglet Contrôles." : "Le matériel retenu passe les 17 vérifications.") + '</p></div>';
+}
+function texteDevis() {
+  var r = lastR(), L = lignesDevis(r), sub = 0;
+  var t = ["Devis estimatif – installation PV autonome", D.client.nom + " · " + D.client.site, "Consommation " + fr(r.Ej, 0) + " Wh/j · champ " + fr(r.Ppv, 0) + " Wc · stockage " + fr(r.Einst, 2) + " kWh", ""];
+  L.forEach(function (l) { if (l.mt !== null) sub += l.mt; t.push(l.poste + " × " + fr(l.q, 0) + " : " + (l.c ? ((l.c.marque ? l.c.marque + " " : "") + l.c.modele + " — " + money(l.mt) + (l.c.url ? " (" + l.c.url + ")" : "")) : "non choisi")); });
+  var acc = sub * PV.num(D.acc) / 100;
+  t.push("Accessoires (" + D.acc + " %) : " + money(acc), "TOTAL ESTIMÉ : " + money(sub + acc), "", "Prix relevés en ligne, à confirmer auprès des vendeurs.");
+  return t.join("\n");
+}
+function msgDevis(m) { var e = document.getElementById("dv-msg"); if (e) e.textContent = m; }
+function copier() {
+  var t = texteDevis();
+  function repli() { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} document.body.removeChild(a); msgDevis(ok ? "Devis copié." : "Copie impossible sur cet appareil."); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { msgDevis("Devis copié."); }, repli); else repli();
+}
+function partager() { var t = texteDevis(); if (navigator.share) navigator.share({ title: "Devis PV", text: t }).catch(function () {}); else copier(); }
+
+/* ================= Réglages, installation ================= */
+function settingsHTML() {
+  return '<div class="card"><h2>Recherche en ligne</h2>' +
+    '<div class="f"><label>Pays de l\'installation<small>Maroc : prix en DH · autres pays : prix en €</small></label><select data-set="pays" style="grid-column:span 2">' +
+    PAYS.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === D.pays ? " selected" : "") + '>' + p[1] + (p[2] === "MAD" ? " (DH)" : " (€)") + '</option>'; }).join("") + '</select></div>' +
+    '<div class="f"><label>Adresse du service de recherche<small>' + (CFG.workerUrl ? "Préréglée : " + esc(CFG.workerUrl) : "Voir le guide d'installation") + '</small></label><input data-set="service" style="grid-column:span 2" value="' + esc(D.service) + '" placeholder="' + esc(CFG.workerUrl || "https://….workers.dev") + '"></div>' +
+    '<div class="btns"><button class="btn sec" data-act="test">Tester le service</button><button class="btn" data-act="install" id="inst" style="display:none">Installer l\'application</button></div>' +
+    '<p class="note" id="svc-msg" style="margin:8px 0 0"></p></div>';
+}
+function tester() {
+  var m = document.getElementById("svc-msg"), s = serviceUrl();
+  if (!s) { m.textContent = "Aucune adresse renseignée."; return; }
+  m.textContent = "Test en cours…";
+  fetch(s + "/sante").then(function (r) { return r.json(); }).then(function (j) { m.textContent = j.ok ? (j.cle ? "Service joignable et prêt." : "Service joignable, mais la clé API Claude n'est pas installée.") : "Réponse inattendue."; })
+    .catch(function () { m.textContent = "Service injoignable : vérifiez l'adresse et la connexion."; });
+}
+var invite = null;
+window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); invite = e; var b = document.getElementById("inst"); if (b) b.style.display = ""; });
+function installer() { if (invite) { invite.prompt(); invite = null; } }
+if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
 }
 build();
 </script>
