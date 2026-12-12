@@ -42,15 +42,16 @@ L'APK est recompilé automatiquement à chaque `push` sur `main` (workflow `buil
 
 La recherche passe par un petit service (Cloudflare Worker, dossier `worker/`) qui garde votre clé API secrète : elle n'est jamais dans l'application ni dans le dépôt.
 
-1. **Clé Claude** : sur <https://console.anthropic.com>, créer une clé API (*API Keys*). Dans *Limits*, **fixer une limite de dépense mensuelle** (par exemple 10 $).
-2. **Cloudflare** (gratuit) : créer un compte sur <https://dash.cloudflare.com>. Noter l'**Account ID** (colonne de droite de la page *Workers & Pages*). Créer un jeton dans *My Profile → API Tokens → Create Token → modèle « Edit Cloudflare Workers »*.
+0. **Avant de fusionner la pull request** : *Settings → Pages → Build and deployment → Source : GitHub Actions*. Sinon la première publication web échoue (sans gravité : il suffit de la relancer ensuite).
+1. **Clé Claude** : sur <https://console.anthropic.com>, créer une clé API (*API Keys*). Le compte fonctionne avec des crédits prépayés : achetez un petit montant (par exemple 10 $) et **laissez le rechargement automatique désactivé**, la dépense ne pourra pas dépasser ce crédit. Vérifiez aussi le plafond mensuel dans *Settings → Limits*.
+2. **Cloudflare** (gratuit) : créer un compte sur <https://dash.cloudflare.com>, puis **ouvrir une fois la page *Workers & Pages*** : c'est là que Cloudflare attribue votre sous-domaine `….workers.dev`, indispensable au déploiement. Sur cette même page, la section *Account details* donne l'**Account ID** (bouton *Click to copy*). Créer ensuite un jeton dans *My Profile → API Tokens → Create Token → modèle « Edit Cloudflare Workers »*.
 3. **Secrets GitHub** : dans ce dépôt, *Settings → Secrets and variables → Actions → New repository secret*, ajouter :
    - `ANTHROPIC_API_KEY` : la clé Claude
    - `CLOUDFLARE_API_TOKEN` : le jeton Cloudflare
    - `CLOUDFLARE_ACCOUNT_ID` : l'Account ID
-4. **Déployer le service** : onglet *Actions* → **Déployer le service de recherche (Cloudflare)** → *Run workflow*. À la fin, le journal affiche l'adresse du service, de la forme `https://recherche-composants-pv.VOTRE-NOM.workers.dev`.
+4. **Déployer le service** : onglet *Actions* → **Déployer le service de recherche (Cloudflare)** → *Run workflow*. À la fin, le journal de l'étape « Déployer » affiche l'adresse du service, de la forme `https://recherche-composants-pv.VOTRE-SOUS-DOMAINE.workers.dev`.
 5. **Brancher l'application** : *Settings → Secrets and variables → Actions → onglet Variables → New repository variable* : `WORKER_URL` = l'adresse ci-dessus.
-6. **Publier la version web** : *Settings → Pages → Source : GitHub Actions*. Puis *Actions* → **Publier l'application web (GitHub Pages)** → *Run workflow*, et **Compiler l'APK Android** → *Run workflow* pour un APK qui connaît l'adresse.
+6. **Republier avec l'adresse** : *Actions* → **Publier l'application web (GitHub Pages)** → *Run workflow*, puis **Compiler l'APK Android** → *Run workflow*.
 
 Contrôle : dans l'application, *Synthèse → Recherche en ligne → Tester le service* doit afficher « Service joignable et prêt ».
 On peut aussi y saisir l'adresse du service à la main.
@@ -58,7 +59,7 @@ On peut aussi y saisir l'adresse du service à la main.
 ### Coûts
 
 - Cloudflare Workers : gratuit jusqu'à 100 000 requêtes par jour.
-- API Claude : facturé à l'usage. Chaque recherche fait au plus 5 recherches web (10 $ les 1 000 recherches web), plus le texte des pages lues : comptez de quelques centimes à environ 0,20 $ par recherche. Une recherche identique est réutilisée pendant 24 h sans être refacturée. La limite de dépense de l'étape 1 plafonne le total.
+- API Claude : facturé à l'usage, sur crédit prépayé. Chaque recherche fait au plus 5 recherches web (10 $ les 1 000 recherches web), plus le texte des pages lues : comptez de quelques centimes à environ 0,20 $ par recherche. Une recherche identique est réutilisée pendant 24 h sans être refacturée. Le crédit prépayé de l'étape 1 plafonne le total.
 - Protection : 5 recherches par minute et par adresse IP, et seules l'application web et l'APK sont acceptés (réglable dans `worker/wrangler.toml`).
 
 ## Compiler en local (optionnel)
